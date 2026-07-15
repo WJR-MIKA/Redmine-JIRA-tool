@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Redmine → JIRA 数据同步工具</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;
+  --bg:#ffffff;--bg-surface:#ffffff;--bg-elevated:#f6f8fa;--bg-hover:#f1f5f9;
+  --border:#e2e8f0;--border-bright:#cbd5e1;
+  --ink:#1e293b;--muted:#64748b;--dim:#94a3b8;
+  --accent:#2563eb;--accent-bright:#1d4ed8;--accent-dim:rgba(37,99,235,.10);
+  --teal:#0d9488;--teal-dim:rgba(13,148,136,.10);
+  --coral:#dc2626;--coral-dim:rgba(220,38,38,.10);
+  --blue:#3b82f6;--blue-dim:rgba(59,130,246,.10);
+  --purple:#7c3aed;--pink:#db2777;
+  --green:#059669;--green-dim:rgba(5,150,105,.10);
+  --orange:#ea580c;--orange-dim:rgba(234,88,12,.10);
+  --cyan:#0891b2;--cyan-dim:rgba(8,145,178,.10);
+  --radius:8px;--radius-lg:14px;
+  --transition:.2s cubic-bezier(.4,0,.2,1);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'DM Sans','Noto Sans SC',sans-serif;background:var(--bg);color:var(--ink);font-size:14px;overflow-x:hidden;color-scheme:light}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse 900px 700px at 10% -5%,rgba(37,99,235,.045),transparent),radial-gradient(ellipse 700px 900px at 95% 100%,rgba(13,148,136,.03),transparent);pointer-events:none;z-index:0}
+
+/* Global scrollbar */
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:#94a3b8}
+
+/* ========== Header ========== */
+.header{position:relative;z-index:1;padding:18px 32px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.85);backdrop-filter:blur(12px);display:flex;align-items:center;gap:16px}
+.header-logo{width:42px;height:42px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:16px;color:#fff;box-shadow:0 4px 14px rgba(37,99,235,.28)}
+.header h1{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:18px;font-weight:700;letter-spacing:-.02em;color:var(--ink)}
+.header p{font-size:12px;color:var(--dim);font-family:'JetBrains Mono',monospace;margin-top:2px}
+.header-status{display:flex;align-items:center;gap:6px;margin-left:auto;padding:6px 14px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:100px;font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--muted)}
+.status-dot{width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 6px rgba(13,148,136,.5);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ========== Tabs ========== */
+.tabs{position:relative;z-index:1;display:flex;gap:2px;padding:0 32px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.6)}
+.tab-btn{padding:14px 24px;background:none;border:none;color:var(--dim);font-family:'DM Sans','Noto Sans SC',sans-serif;font-size:14px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color var(--transition);white-space:nowrap}
+.tab-btn:hover{color:var(--muted)}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* ========== Main ========== */
+.main{position:relative;z-index:1;padding:28px 32px;max-width:1800px;margin:0 auto}
+.tab-content{display:none;animation:fadeIn .3s ease}
+.tab-content.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
+/* ========== Card ========== */
+.card{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:28px;margin-bottom:20px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.card-h{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.card-h h3{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:16px;font-weight:700;color:var(--ink)}
+.card-h .sub{margin-left:auto;font-size:12px;color:var(--dim)}
+
+/* ========== Buttons ========== */
+.btn{padding:9px 18px;border:none;border-radius:6px;font-family:'DM Sans','Noto Sans SC',sans-serif;font-size:13px;font-weight:600;cursor:pointer;transition:all var(--transition);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover:not(:disabled){background:var(--accent-bright);box-shadow:0 2px 8px rgba(37,99,235,.3)}
+.btn-secondary{background:var(--bg-elevated);color:var(--ink);border:1px solid var(--border-bright)}
+.btn-secondary:hover:not(:disabled){background:var(--bg-hover);border-color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--border)}
+.btn-ghost:hover:not(:disabled){background:var(--bg-elevated);color:var(--ink)}
+.btn-danger{background:transparent;color:var(--coral);border:1px solid rgba(220,38,38,.3)}
+.btn-danger:hover:not(:disabled){background:var(--coral-dim);border-color:rgba(220,38,38,.4)}
+.btn-teal{background:var(--teal);color:#fff}
+.btn-teal:hover:not(:disabled){background:#0f766e;box-shadow:0 2px 8px rgba(13,148,136,.3)}
+.btn-sm{padding:5px 12px;font-size:12px}
+.btn-icon{padding:5px 10px;font-size:14px}
+
+/* ========== Inputs ========== */
+.input{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:7px 12px;color:var(--ink);font-family:'JetBrains Mono',monospace;font-size:13px;transition:border-color var(--transition),box-shadow var(--transition);width:100%}
+.input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+.input::placeholder{color:var(--dim)}
+select.input{cursor:pointer}
+select.input option{background:var(--bg-surface);color:var(--ink)}
+.checkbox{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+
+/* ========== Table ========== */
+.tbl-wrap{overflow:auto;border-radius:8px;border:1px solid var(--border);max-height:600px}
+.tbl{border-collapse:collapse;font-size:13px;min-width:100%;background:var(--bg-surface)}
+.tbl thead{position:sticky;top:0;z-index:2}
+.tbl th{background:var(--bg-elevated);padding:10px 14px;text-align:left;font-weight:600;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap;position:sticky;top:0}
+.tbl td{padding:8px 14px;border-bottom:1px solid #f1f5f9;color:var(--ink);font-family:'JetBrains Mono',monospace;font-size:13px;white-space:nowrap}
+.tbl tbody tr{transition:background var(--transition)}
+.tbl tbody tr:hover{background:#f1f5f9}
+.tbl tbody tr:last-child td{border-bottom:none}
+.sticky-col{position:sticky;z-index:1}
+.sticky-l-1{left:0}
+.sticky-l-2{left:72px}
+.sticky-l-3{left:172px}
+
+/* Bulk fill button in header */
+.fill-btn{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:3px;background:var(--bg-hover);border:1px solid var(--border);color:var(--dim);cursor:pointer;font-size:10px;margin-left:4px;vertical-align:middle;transition:all var(--transition)}
+.fill-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+/* 1/0 select for sync */
+.update-select{background:var(--bg-elevated);border:1px solid var(--border);color:var(--accent);padding:3px 6px;border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:12px;cursor:pointer}
+.update-select option{background:var(--bg-surface);color:var(--ink)}
+.update-select option[value="1"]{color:var(--teal)}
+.update-select option[value="0"]{color:var(--coral)}
+.update-yes{color:var(--teal);font-weight:600}
+.update-no{color:var(--coral);font-weight:600}
+
+/* ========== Cell input ========== */
+.cell-input{width:90px;border:1px solid transparent;background:transparent;color:var(--ink);padding:5px 8px;font-family:'JetBrains Mono',monospace;font-size:13px;border-radius:4px;text-align:center;transition:all var(--transition)}
+.cell-input:focus{border-color:var(--accent);background:var(--bg);outline:none;box-shadow:0 0 0 3px var(--accent-dim)}
+.cell-input::placeholder{color:var(--dim);font-size:11px}
+.cell-input.date-input{cursor:pointer;width:110px}
+.cell-input.date-input:hover{background:var(--bg-hover)}
+.cell-select{background:var(--bg-elevated);border:1px solid var(--border);color:var(--accent);padding:4px 8px;border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:12px;cursor:pointer}
+.cell-select:focus{outline:none;border-color:var(--accent)}
+.cell-select option{background:var(--bg-surface);color:var(--ink)}
+
+/* ========== Category badge ========== */
+.cat-badge{display:inline-block;padding:3px 10px;border-radius:4px;font-size:12px;font-weight:600;white-space:nowrap;font-family:'DM Sans','Noto Sans SC',sans-serif}
+.cat-0{background:rgba(59,130,246,.12);color:var(--blue)}
+.cat-1{background:rgba(13,148,136,.12);color:var(--teal)}
+.cat-2{background:rgba(217,119,6,.12);color:#d97706}
+.cat-3{background:rgba(5,150,105,.12);color:var(--green)}
+.cat-4{background:rgba(124,58,237,.12);color:var(--purple)}
+.cat-5{background:rgba(234,88,12,.12);color:var(--orange)}
+.cat-6{background:rgba(8,145,178,.12);color:var(--cyan)}
+.cat-7{background:rgba(219,39,119,.12);color:var(--pink)}
+.cat-8{background:rgba(220,38,38,.12);color:var(--coral)}
+.cat-9{background:rgba(100,116,139,.12);color:var(--muted)}
+
+/* ========== Agg badges ========== */
+.badge{display:inline-block;padding:2px 8px;border-radius:100px;font-size:11px;font-weight:600;white-space:nowrap}
+.b-sum{background:rgba(59,130,246,.12);color:var(--blue)}
+.b-dedup{background:rgba(217,119,6,.12);color:#d97706}
+.b-max{background:rgba(13,148,136,.12);color:var(--teal)}
+.b-min{background:rgba(124,58,237,.12);color:var(--purple)}
+.b-direct{background:rgba(100,116,139,.12);color:var(--muted)}
+.b-person{background:rgba(219,39,119,.12);color:var(--pink)}
+.b-updated{background:var(--teal-dim);color:var(--teal)}
+.b-empty{background:rgba(148,163,184,.15);color:var(--dim)}
+
+/* ========== Progress ========== */
+.prog-h{display:flex;justify-content:space-between;margin-bottom:8px}
+.prog-lbl{font-size:12px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.prog-pct{font-size:12px;color:var(--accent);font-family:'JetBrains Mono',monospace;font-weight:600}
+.prog-track{height:6px;background:var(--bg-elevated);border-radius:100px;overflow:hidden;border:1px solid var(--border)}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--accent),#60a5fa);border-radius:100px;transition:width .4s;width:0;box-shadow:0 0 8px rgba(37,99,235,.3)}
+
+/* ========== Log ========== */
+.log-box{background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;padding:14px;max-height:200px;overflow-y:auto;font-family:'JetBrains Mono',monospace;font-size:12px}
+.log-box::-webkit-scrollbar{width:5px}.log-box::-webkit-scrollbar-thumb{background:var(--border-bright);border-radius:3px}
+.log-e{padding:3px 0;color:var(--muted);display:flex;gap:8px;line-height:1.5}
+.log-t{color:var(--dim);flex-shrink:0}
+.log-e.success .log-x{color:var(--teal)}.log-e.error .log-x{color:var(--coral)}.log-e.warn .log-x{color:#d97706}.log-e.div .log-x{color:var(--border-bright)}
+
+/* ========== Modal ========== */
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);backdrop-filter:blur(4px);z-index:300;display:none;align-items:center;justify-content:center}
+.modal-bg.active{display:flex;animation:fadeIn .2s}
+.modal{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:28px;width:500px;max-width:90vw;max-height:85vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.15)}
+.modal h2{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:18px;margin-bottom:18px;color:var(--ink)}
+.modal-row{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:12px;margin-bottom:14px}
+.modal-act{display:flex;gap:8px;justify-content:flex-end;margin-top:22px}
+
+/* ========== Toast ========== */
+.toast-c{position:fixed;top:18px;right:18px;z-index:400;display:flex;flex-direction:column;gap:6px}
+.toast{background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:13px 20px;font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px;min-width:280px;box-shadow:0 4px 20px rgba(0,0,0,.1);animation:slideIn .3s}
+@keyframes slideIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+.toast.success{border-left:3px solid var(--teal)}.toast.error{border-left:3px solid var(--coral)}.toast.warn{border-left:3px solid #d97706}.toast.info{border-left:3px solid var(--blue)}
+
+/* ========== Tutorial ========== */
+.tut{max-width:900px;margin:0 auto}
+.tut h2{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:22px;font-weight:700;margin:36px 0 18px;letter-spacing:-.02em;color:var(--ink)}
+.tut h2:first-child{margin-top:0}
+.tut h3{font-size:15px;font-weight:600;color:var(--accent);margin:22px 0 10px}
+.tut p{color:var(--muted);line-height:1.9;margin-bottom:12px;font-size:15px}
+.tut p strong{color:var(--ink)}
+.tut ol{margin:14px 0;padding-left:0;list-style:none;counter-reset:tut}
+.tut ol li{counter-increment:tut;margin-bottom:14px;padding-left:36px;position:relative;color:var(--muted);line-height:1.8;font-size:15px}
+.tut ol li::before{content:counter(tut);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.tut ul{margin:10px 0;padding-left:0;list-style:none}
+.tut ul li{margin-bottom:8px;padding-left:20px;position:relative;color:var(--muted);font-size:14px}
+.tut ul li::before{content:'';position:absolute;left:0;top:11px;width:5px;height:5px;border-radius:50%;background:var(--accent);opacity:.6}
+.tut .note{background:var(--bg-elevated);border:1px solid var(--border);border-left:3px solid var(--blue);border-radius:6px;padding:14px 18px;margin:18px 0;font-size:14px;color:var(--muted)}
+.tut .note strong{color:var(--ink)}
+.tut table{width:100%;border-collapse:collapse;font-size:13px;margin:14px 0}
+.tut th{background:var(--bg-elevated);padding:10px 14px;text-align:left;font-weight:600;color:var(--muted);border-bottom:1px solid var(--border);font-size:12px}
+.tut td{padding:10px 14px;border-bottom:1px solid #f1f5f9;color:var(--ink);font-family:'JetBrains Mono',monospace;font-size:13px}
+.tut td:first-child,.tut th:first-child{font-family:'DM Sans','Noto Sans SC',sans-serif}
+
+/* ========== Spinner ========== */
+.spinner{width:12px;height:12px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .6s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ========== Summary chips ========== */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chip{padding:4px 12px;border-radius:100px;font-size:12px;font-family:'JetBrains Mono',monospace;background:var(--bg-elevated);border:1px solid var(--border);color:var(--muted);display:inline-flex;align-items:center;gap:4px}
+.chip strong{color:var(--accent)}
+
+/* ========== Empty state ========== */
+.empty{text-align:center;padding:48px 20px;color:var(--dim)}
+.empty p{margin-top:8px;font-size:14px}
+
+/* ========== JIRA row highlight ========== */
+@keyframes highlight{0%{background:var(--accent-dim)}100%{background:transparent}}
+.highlight{animation:highlight 1.5s ease}
+
+/* ========== Date Picker Calendar ========== */
+.dp-overlay{position:fixed;inset:0;z-index:250;display:none}
+.dp-overlay.active{display:block}
+.dp-popup{position:absolute;z-index:251;background:var(--bg-surface);border:1px solid var(--border);border-radius:10px;padding:16px;width:280px;box-shadow:0 12px 40px rgba(0,0,0,.15);animation:fadeIn .15s}
+.dp-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.dp-nav{width:28px;height:28px;border:1px solid var(--border);background:var(--bg-elevated);color:var(--ink);border-radius:4px;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;transition:all var(--transition)}
+.dp-nav:hover{background:var(--bg-hover);border-color:var(--accent)}
+.dp-title{font-size:14px;font-weight:600;font-family:'DM Sans','Noto Sans SC',sans-serif;color:var(--ink)}
+.dp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.dp-dow{text-align:center;font-size:11px;color:var(--dim);padding:4px 0;font-weight:600}
+.dp-day{text-align:center;font-size:13px;padding:6px 0;border-radius:4px;cursor:pointer;font-family:'JetBrains Mono',monospace;transition:all var(--transition);color:var(--ink)}
+.dp-day:hover{background:var(--bg-hover);color:var(--accent)}
+.dp-day.other{color:var(--dim);opacity:.4}
+.dp-day.today{border:1px solid var(--accent);color:var(--accent)}
+.dp-day.selected{background:var(--accent);color:#fff;font-weight:600}
+.dp-day.selected:hover{background:var(--accent-bright)}
+.dp-footer{display:flex;justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
+.dp-clear{font-size:12px;color:var(--coral);cursor:pointer;background:none;border:none;font-family:'DM Sans','Noto Sans SC',sans-serif}
+.dp-clear:hover{text-decoration:underline}
+.dp-close{font-size:12px;color:var(--muted);cursor:pointer;background:none;border:none;font-family:'DM Sans','Noto Sans SC',sans-serif}
+.dp-close:hover{color:var(--ink)}
+
+/* ========== Toolbar ========== */
+.toolbar{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center}
+.toolbar-info{margin-left:auto;font-size:12px;color:var(--dim);font-family:'JetBrains Mono',monospace}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-logo">RJ</div>
+  <div style="flex:1">
+    <h1>Redmine → JIRA 数据同步工具</h1>
+    <p>数据提取 · 计算处理 · 自动批量填写</p>
+  </div>
+  <div class="header-status"><div class="status-dot"></div><span id="statusText">就绪</span></div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <button class="tab-btn active" data-tab="redmine" onclick="switchTab('redmine')">模拟 Redmine</button>
+  <button class="tab-btn" data-tab="mapping" onclick="switchTab('mapping')">字段映射</button>
+  <button class="tab-btn" data-tab="sync" onclick="switchTab('sync')">数据同步</button>
+  <button class="tab-btn" data-tab="jira" onclick="switchTab('jira')">模拟 JIRA</button>
+  <button class="tab-btn" data-tab="tutorial" onclick="switchTab('tutorial')">使用说明</button>
+</div>
+
+<!-- Main -->
+<div class="main">
+
+<!-- ====== Tab: 模拟 Redmine ====== -->
+<div class="tab-content active" id="tab-redmine">
+  <div class="card">
+    <div class="card-h">
+      <h3>Redmine 数据填写</h3>
+      <div class="sub">在此页面填写各 Issue 的数据，工具将自动处理并同步到 JIRA</div>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary btn-sm" onclick="addIssue()">+ 添加 Issue</button>
+      <button class="btn btn-secondary btn-sm" onclick="manualSave()">💾 保存</button>
+      <button class="btn btn-ghost btn-sm" onclick="clearAllFields()">清除所有数据</button>
+      <div class="toolbar-info">共 <strong id="rmIssueCount" style="color:var(--accent-bright)">0</strong> 条 Issue</div>
+    </div>
+    <div class="chips" id="rmChips"></div>
+    <div class="tbl-wrap">
+      <table class="tbl" id="rmTable">
+        <thead id="rmHead"></thead>
+        <tbody id="rmBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ====== Tab: 字段映射 ====== -->
+<div class="tab-content" id="tab-mapping">
+  <div class="card">
+    <div class="card-h">
+      <h3>字段映射规则</h3>
+      <div class="sub">JIRA ← Redmine 字段对照与聚合计算规则</div>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary btn-sm" onclick="openMapModal()">+ 新增</button>
+      <button class="btn btn-secondary btn-sm" onclick="editMap()">编辑</button>
+      <button class="btn btn-danger btn-sm" onclick="delMap()">删除</button>
+      <button class="btn btn-ghost btn-sm" onclick="resetMap()" style="margin-left:auto">恢复默认</button>
+    </div>
+    <div class="tbl-wrap" style="max-height:520px">
+      <table class="tbl" id="mapTable">
+        <thead><tr><th style="width:40px"></th><th>JIRA字段ID</th><th>JIRA名称</th><th>Redmine名称</th><th>聚合规则</th><th>类型</th></tr></thead>
+        <tbody id="mapBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ====== Tab: 数据同步 ====== -->
+<div class="tab-content" id="tab-sync">
+  <div class="card" style="padding:20px 28px">
+    <div class="toolbar">
+      <button class="btn btn-primary" id="btnFind" onclick="doFind()"><span style="font-family:'JetBrains Mono',monospace;font-size:12px;opacity:.6">1</span>&nbsp;查找</button>
+      <button class="btn btn-teal" id="btnUpdate" onclick="doUpdate()"><span style="font-family:'JetBrains Mono',monospace;font-size:12px;opacity:.6">2</span>&nbsp;更新</button>
+      <button class="btn btn-ghost" id="btnRestore" onclick="doRestore()"><span style="font-family:'JetBrains Mono',monospace;font-size:12px;opacity:.6">3</span>&nbsp;恢复</button>
+      <button class="btn btn-secondary" id="btnVerify" onclick="manualVerify()" disabled><span style="font-family:'JetBrains Mono',monospace;font-size:12px;opacity:.6">4</span>&nbsp;校对</button>
+      <div class="toolbar-info" id="syncSummary"></div>
+      <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:12px;white-space:nowrap"><input type="checkbox" class="checkbox" id="autoFindToggle" onchange="toggleAutoFind(this.checked)" checked> 更新后自动查找</label>
+    </div>
+    <div style="margin-top:14px">
+      <div class="prog-h"><span class="prog-lbl" id="progLbl">就绪</span><span class="prog-pct" id="progPct">0%</span></div>
+      <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h3>数据预览</h3><div class="sub">查找后的聚合结果，在「本次是否更新」列选择 是/否</div></div>
+    <div class="tbl-wrap" style="max-height:340px" id="previewWrap">
+      <div class="empty"><p style="font-size:28px">📊</p><p>点击「查找」处理数据</p></div>
+    </div>
+  </div>
+
+  <div class="card" id="qualityCard" style="display:none">
+    <div class="card-h"><h3>数据质量报告</h3><button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="document.getElementById('qualityCard').style.display='none'">关闭</button></div>
+    <div id="qualityBody"></div>
+  </div>
+
+  <div class="card" id="verifyCard" style="display:none">
+    <div class="card-h"><h3>校对结果</h3><div style="margin-left:auto;display:flex;gap:6px"><button class="btn btn-secondary btn-sm" onclick="exportVerifyReport()">导出报告</button><button class="btn btn-ghost btn-sm" onclick="closeVerify()">关闭</button></div></div>
+    <div id="verifyBody"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h3>操作日志</h3><button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="clearLog()">清空</button></div>
+    <div class="log-box" id="logBox"><div class="log-e"><span class="log-t">--:--:--</span><span class="log-x">系统就绪</span></div></div>
+  </div>
+</div>
+
+<!-- ====== Tab: 模拟 JIRA ====== -->
+<div class="tab-content" id="tab-jira">
+  <div class="card">
+    <div class="card-h">
+      <h3>JIRA 数据</h3>
+      <div class="sub" id="jiraSummary">PROJ-1 为父票，不填写数据。以下为 PROJ-2 ~ PROJ-11 共 10 个子票</div>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-danger btn-sm" onclick="clearJiraData()">🗑 清除所有数据</button>
+      <div class="toolbar-info" id="jiraUpdatedCount"></div>
+    </div>
+    <div class="tbl-wrap" style="max-height:600px">
+      <table class="tbl" id="jiraTable">
+        <thead id="jiraHead"></thead>
+        <tbody id="jiraBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ====== Tab: 使用说明 ====== -->
+<div class="tab-content" id="tab-tutorial">
+  <div class="tut">
+    <h2>快速开始</h2>
+    <ol>
+      <li><strong>填写数据</strong>：在「模拟 Redmine」标签页，点击「添加 Issue」创建记录。在「子票」下拉框选择关联的子票（PROJ-2 ~ PROJ-11），分类会自动显示。填入各字段数值，日期字段可点击文本框从日历中选择。填写完成后点击「保存」按钮，数据会保存到浏览器本地存储，关闭后重新打开仍然保留。</li>
+      <li><strong>查找处理</strong>：切到「数据同步」标签页，点击「查找」。工具自动按子票分组，根据聚合规则计算各字段值。预览表中「本次是否更新」列可选择「是」或「否」，也可一键全部设为是或否，之后还能逐行手动调整。</li>
+      <li><strong>更新 JIRA</strong>：点击「更新」，工具先备份当前 JIRA 数据，再将计算结果填入 JIRA。更新完成后自动执行校对，校对结果会显示在「校对结果」面板中。也可随时点击「校对」按钮手动触发。可手动切到「模拟 JIRA」查看结果。</li>
+      <li><strong>查看结果</strong>：切到「模拟 JIRA」标签页，查看各子票已自动填入的数据。如需重新演示，可点击「清除所有数据」清空 JIRA 数据后重新更新。</li>
+      <li><strong>恢复</strong>（如需）：在「数据同步」中点击「恢复」，选择备份后可勾选需要恢复的子票（支持全选），点击「恢复」执行回滚。</li>
+    </ol>
+
+    <h2>子票与分类说明</h2>
+    <p>PROJ-1 是父票，不需要填写数据。PROJ-2 到 PROJ-11 共 10 个子票，每个子票对应一个固定的分类：</p>
+    <table>
+      <thead><tr><th>子票</th><th>分类</th><th>子票</th><th>分类</th></tr></thead>
+      <tbody>
+        <tr><td>PROJ-2</td><td>要件</td><td>PROJ-7</td><td>CT/UT实施</td></tr>
+        <tr><td>PROJ-3</td><td>基本设计</td><td>PROJ-8</td><td>ST设计</td></tr>
+        <tr><td>PROJ-4</td><td>详细设计</td><td>PROJ-9</td><td>ST实施</td></tr>
+        <tr><td>PROJ-5</td><td>Code</td><td>PROJ-10</td><td>式样涂抹设计</td></tr>
+        <tr><td>PROJ-6</td><td>CT/UT设计</td><td>PROJ-11</td><td>式样涂抹实施</td></tr>
+      </tbody>
+    </table>
+    <p>每个子票可关联多条 Redmine Issue。工具会将同一子票下的所有 Issue 数据按聚合规则合并为一条，填入 JIRA。</p>
+
+    <h2>聚合规则</h2>
+    <table>
+      <thead><tr><th>规则</th><th>说明</th><th>示例</th></tr></thead>
+      <tbody>
+        <tr><td><span class="badge b-sum">累加</span></td><td>所有值直接相加</td><td>[2, 3, 5] → 10</td></tr>
+        <tr><td><span class="badge b-dedup">去重后累加</span></td><td>先去重再相加</td><td>[133, 133, 88] → 221</td></tr>
+        <tr><td><span class="badge b-max">取最大值</span></td><td>取所有值中最大值</td><td>[4, 3, 5] → 5</td></tr>
+        <tr><td><span class="badge b-min">取最小值</span></td><td>取所有值中最小值</td><td>[4, 3, 5] → 3</td></tr>
+        <tr><td><span class="badge b-direct">直接取值</span></td><td>取最后一个非空值</td><td>[100, 200] → 200</td></tr>
+        <tr><td><span class="badge b-person">人次累加</span></td><td>按レビュー回数去重后累加参加人数（相同回数视为同一场review，只计1次）</td><td>回数[1,1,2] 人数[4,3,5] → 4+5=9人次</td></tr>
+      </tbody>
+    </table>
+
+    <h2>字段映射</h2>
+    <p>在「字段映射」标签页可查看和修改 JIRA 与 Redmine 的字段对照关系。每条规则定义了：JIRA 字段 ID、字段名称、对应的 Redmine 字段、聚合规则、值类型。如需新增或修改，选中行后点击对应按钮操作。</p>
+
+    <div class="note"><strong>提示</strong>：日期字段可点击文本框弹出日历选择日期，格式为 YYYY/MM/DD（如 2026/01/15）。数值字段留空则不参与计算。每个字段列表头有 <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:3px;background:var(--bg-hover);border:1px solid var(--border);color:var(--dim);font-size:10px;vertical-align:middle">⬇</span> 批量填充按钮，可一次填入相同值。</div>
+
+    <h2>常见问题</h2>
+    <p><strong>Q：为什么 JIRA 中有些子票显示「—」？</strong></p>
+    <p>A：该子票在 Redmine 中没有关联任何 Issue，或所有字段值都为空。</p>
+    <p><strong>Q：更新后数据不对怎么办？</strong></p>
+    <p>A：点击「恢复」选择备份回滚，可勾选需要恢复的子票，检查 Redmine 中的数据和字段映射的聚合规则。</p>
+    <p><strong>Q：一个子票可以关联多少条 Issue？</strong></p>
+    <p>A：没有限制。在 Redmine 页面添加 Issue 后，通过「子票」下拉框自由选择关联的子票即可。</p>
+    <p><strong>Q：关闭工具后数据会丢失吗？</strong></p>
+    <p>A：不会。Redmine 中填写的数据点击「保存」后会保存到浏览器本地存储，重新打开工具后数据仍在。JIRA 中的数据和备份不会保存（因为是模拟环境）。</p>
+    <p><strong>Q：模拟 JIRA 的「清除所有数据」会影响 Redmine 的数据吗？</strong></p>
+    <p>A：不会。模拟 JIRA 和模拟 Redmine 各自有独立的「清除所有数据」按钮，互不影响。模拟 JIRA 的「清除所有数据」只清除 JIRA 数据，不影响 Redmine；模拟 Redmine 的「清除所有数据」只清除 Redmine 的字段数值，不影响 JIRA。</p>
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<!-- Modal: Mapping -->
+<div class="modal-bg" id="mapModal">
+  <div class="modal">
+    <h2 id="mapModalTitle">新增字段映射</h2>
+    <div class="modal-row"><label style="font-size:13px;color:var(--muted)">JIRA字段ID</label><input class="input" id="mJiraField" placeholder="customfield_10001"></div>
+    <div class="modal-row"><label style="font-size:13px;color:var(--muted)">JIRA名称</label><input class="input" id="mJiraName"></div>
+    <div class="modal-row"><label style="font-size:13px;color:var(--muted)">Redmine名称</label><input class="input" id="mRedmineField"></div>
+    <div class="modal-row"><label style="font-size:13px;color:var(--muted)">聚合规则</label><select class="input" id="mAgg"><option value="sum">累加</option><option value="dedup_sum">去重后累加</option><option value="max">取最大值</option><option value="min">取最小值</option><option value="direct">直接取值</option><option value="person_times">人次累加</option></select></div>
+    <div class="modal-row"><label style="font-size:13px;color:var(--muted)">值类型</label><select class="input" id="mType"><option value="number">number</option><option value="string">string</option><option value="date">date</option></select></div>
+    <div class="modal-act"><button class="btn btn-ghost" onclick="closeMapModal()">取消</button><button class="btn btn-primary" onclick="saveMapModal()">确定</button></div>
+  </div>
+</div>
+
+<!-- Modal: Backup -->
+<div class="modal-bg" id="bkModal">
+  <div class="modal" style="width:560px">
+    <h2>选择备份并恢复</h2>
+    <p style="font-size:13px;color:var(--dim);margin-bottom:16px">选择一个备份，勾选需要恢复的子票，点击「恢复」执行</p>
+    <div id="bkList" style="max-height:200px;overflow-y:auto;margin-bottom:16px"></div>
+    <div id="bkSubList" style="max-height:250px;overflow-y:auto"></div>
+    <div class="modal-act"><button class="btn btn-ghost" onclick="closeBkModal()">取消</button><button class="btn btn-primary" onclick="confirmRestore()">恢复</button></div>
+  </div>
+</div>
+
+<!-- Date Picker Overlay -->
+<div class="dp-overlay" id="dpOverlay">
+  <div class="dp-popup" id="dpPopup" style="display:none">
+    <div class="dp-header">
+      <button class="dp-nav" id="dpPrev" onclick="dpNavMonth(-1)">‹</button>
+      <span class="dp-title" id="dpTitle"></span>
+      <button class="dp-nav" id="dpNext" onclick="dpNavMonth(1)">›</button>
+    </div>
+    <div class="dp-grid" id="dpGrid"></div>
+    <div class="dp-footer">
+      <button class="dp-clear" onclick="dpClear()">清除日期</button>
+      <button class="dp-close" onclick="dpClose()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- Operation Log Modal -->
+<div class="modal-bg" id="opLogModal" onclick="if(event.target===this)this.classList.remove('active')">
+  <div class="modal" style="width:600px">
+    <h2>操作日志</h2>
+    <div id="opLogBody"></div>
+    <div class="modal-act"><button class="btn btn-ghost" onclick="document.getElementById('opLogModal').classList.remove('active')">关闭</button></div>
+  </div>
+</div>
+
+<!-- Lineage Modal -->
+<div class="modal-bg" id="lineageModal" onclick="if(event.target===this)this.classList.remove('active')">
+  <div class="modal" style="width:600px">
+    <h2>数据血缘</h2>
+    <div id="lineageBody"></div>
+    <div class="modal-act"><button class="btn btn-ghost" onclick="document.getElementById('lineageModal').classList.remove('active')">关闭</button></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-c" id="toastC"></div>
+
+<script>
+/* ========== Constants ========== */
+const SUB_TICKETS = ['PROJ-2','PROJ-3','PROJ-4','PROJ-5','PROJ-6','PROJ-7','PROJ-8','PROJ-9','PROJ-10','PROJ-11'];
+const CATEGORIES = ['要件','基本设计','详细设计','Code','CT/UT设计','CT/UT实施','ST设计','ST实施','式样涂抹设计','式样涂抹实施'];
+const CATEGORY_MAP = {};
+SUB_TICKETS.forEach((st, i) => { CATEGORY_MAP[st] = CATEGORIES[i]; });
+
+const REDMINE_FIELDS = ['成果量','削除ブロック数','レビュー時間(Hour)','レビュー回数','参加人数','レビュー欠陥数','累積実施テスト項目数','実施済テスト項目数','Test摘出不具合数','開始日','終了日','Test項目数'];
+const AGG_LABELS = {sum:'累加',dedup_sum:'去重后累加',max:'取最大值',min:'取最小值',direct:'直接取值',person_times:'人次累加'};
+const AGG_CLASS = {sum:'b-sum',dedup_sum:'b-dedup',max:'b-max',min:'b-min',direct:'b-direct',person_times:'b-person'};
+const OPERATORS = ['王大明','王二明','王三明','王四明','王五明'];
+const FIELD_RULES = {'成果量':{type:'number',min:0},'削除ブロック数':{type:'number',min:0},'レビュー時間(Hour)':{type:'number',min:0},'レビュー回数':{type:'integer',min:0},'参加人数':{type:'integer',min:0},'レビュー欠陥数':{type:'integer',min:0},'累積実施テスト項目数':{type:'integer',min:0},'実施済テスト項目数':{type:'integer',min:0},'Test摘出不具合数':{type:'integer',min:0},'Test項目数':{type:'integer',min:0},'開始日':{type:'date'},'終了日':{type:'date'}};
+const DEFAULT_MAPPINGS = [
+  {jira_field:'customfield_10001',jira_field_name:'新規/変更開発規模(量)',redmine_field:'成果量',aggregation:'dedup_sum',value_type:'number'},
+  {jira_field:'customfield_10002',jira_field_name:'削除ブロック数',redmine_field:'削除ブロック数',aggregation:'dedup_sum',value_type:'number'},
+  {jira_field:'customfield_10003',jira_field_name:'レビュー時間(h)',redmine_field:'レビュー時間(Hour)',aggregation:'sum',value_type:'number'},
+  {jira_field:'customfield_10004',jira_field_name:'レビュー回数',redmine_field:'レビュー回数',aggregation:'max',value_type:'number'},
+  {jira_field:'customfield_10005',jira_field_name:'レビュー参加人数',redmine_field:'参加人数',aggregation:'person_times',value_type:'number'},
+  {jira_field:'customfield_10006',jira_field_name:'レビュー欠陥数',redmine_field:'レビュー欠陥数',aggregation:'sum',value_type:'number'},
+  {jira_field:'customfield_10007',jira_field_name:'累積実施テスト項目数',redmine_field:'累積実施テスト項目数',aggregation:'direct',value_type:'number'},
+  {jira_field:'customfield_10008',jira_field_name:'実施済テスト項目数',redmine_field:'実施済テスト項目数',aggregation:'direct',value_type:'number'},
+  {jira_field:'customfield_10009',jira_field_name:'テスト摘出不具合数',redmine_field:'Test摘出不具合数',aggregation:'direct',value_type:'number'},
+  {jira_field:'customfield_10010',jira_field_name:'開始日',redmine_field:'開始日',aggregation:'min',value_type:'date'},
+  {jira_field:'customfield_10011',jira_field_name:'終了日',redmine_field:'終了日',aggregation:'max',value_type:'date'},
+  {jira_field:'customfield_10012',jira_field_name:'テスト項目数(総数)',redmine_field:'Test項目数',aggregation:'dedup_sum',value_type:'number'},
+];
+
+/* ========== State ========== */
+const state = {
+  issues: [],
+  nextNum: 1001,
+  mappings: [],
+  processed: [],
+  selectedForUpdate: new Set(),
+  jiraData: {},
+  jiraTime: {},
+  backups: [],
+  selMapIdx: -1,
+  editMapIdx: -1,
+  selBkIdx: -1,
+  running: false,
+  lastJiraUpdate: null,
+  autoFindEnabled: true,
+  qualityReport: null,
+  lastVerifyResults: null,
+  changedSubs: null,
+};
+
+/* ========== Date Picker ========== */
+const dp = {
+  activeInput: null,
+  activeIdx: -1,
+  activeField: null,
+  viewDate: new Date(),
+};
+
+function dpOpen(inputEl, idx, field) {
+  dp.activeInput = inputEl;
+  dp.activeIdx = idx;
+  dp.activeField = field;
+  // Parse current value
+  const val = inputEl.value.trim();
+  if (val) {
+    const d = new Date(val.replace(/\//g, '-'));
+    if (!isNaN(d.getTime())) dp.viewDate = new Date(d.getFullYear(), d.getMonth(), 1);
+  } else {
+    dp.viewDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  }
+  dpRender();
+  // Position popup below input
+  const popup = document.getElementById('dpPopup');
+  const rect = inputEl.getBoundingClientRect();
+  popup.style.display = 'block';
+  let top = rect.bottom + 4;
+  let left = rect.left;
+  // Keep within viewport
+  if (left + 280 > window.innerWidth) left = window.innerWidth - 290;
+  if (top + 300 > window.innerHeight) top = rect.top - 304;
+  popup.style.top = top + 'px';
+  popup.style.left = left + 'px';
+  document.getElementById('dpOverlay').classList.add('active');
+}
+
+function dpClose() {
+  document.getElementById('dpOverlay').classList.remove('active');
+  document.getElementById('dpPopup').style.display = 'none';
+  dp.activeInput = null;
+}
+
+function dpClear() {
+  if (dp.activeInput) {
+    dp.activeInput.value = '';
+    updateIssueField(dp.activeIdx, dp.activeField, '');
+  }
+  dpClose();
+}
+
+function dpNavMonth(delta) {
+  dp.viewDate.setMonth(dp.viewDate.getMonth() + delta);
+  dpRender();
+}
+
+function dpSelect(year, month, day) {
+  const dateStr = year + '/' + String(month + 1).padStart(2, '0') + '/' + String(day).padStart(2, '0');
+  if (dp.activeInput) {
+    dp.activeInput.value = dateStr;
+    updateIssueField(dp.activeIdx, dp.activeField, dateStr);
+  }
+  dpClose();
+}
+
+function dpRender() {
+  const year = dp.viewDate.getFullYear();
+  const month = dp.viewDate.getMonth();
+  const monthNames = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+  document.getElementById('dpTitle').textContent = year + '年 ' + monthNames[month];
+
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysInPrevMonth = new Date(year, month, 0).getDate();
+  const today = new Date();
+  const todayStr = today.getFullYear() + '/' + today.getMonth() + '/' + today.getDate();
+
+  // Current selected value
+  let selectedStr = '';
+  if (dp.activeInput && dp.activeInput.value) {
+    const parts = dp.activeInput.value.split('/');
+    if (parts.length === 3) selectedStr = parseInt(parts[0]) + '/' + (parseInt(parts[1]) - 1) + '/' + parseInt(parts[2]);
+  }
+
+  const dows = ['日','月','火','水','木','金','土'];
+  let html = '';
+  dows.forEach(d => { html += `<div class="dp-dow">${d}</div>`; });
+
+  // Previous month days
+  for (let i = firstDay - 1; i >= 0; i--) {
+    const day = daysInPrevMonth - i;
+    const prevMonth = month === 0 ? 11 : month - 1;
+    const prevYear = month === 0 ? year - 1 : year;
+    html += `<div class="dp-day other" onclick="dpSelect(${prevYear},${prevMonth},${day})">${day}</div>`;
+  }
+
+  // Current month days
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dayStr = year + '/' + month + '/' + day;
+    const classes = ['dp-day'];
+    if (dayStr === todayStr) classes.push('today');
+    if (dayStr === selectedStr) classes.push('selected');
+    html += `<div class="${classes.join(' ')}" onclick="dpSelect(${year},${month},${day})">${day}</div>`;
+  }
+
+  // Next month days
+  const totalCells = firstDay + daysInMonth;
+  const remaining = (7 - (totalCells % 7)) % 7;
+  for (let day = 1; day <= remaining; day++) {
+    const nextMonth = month === 11 ? 0 : month + 1;
+    const nextYear = month === 11 ? year + 1 : year;
+    html += `<div class="dp-day other" onclick="dpSelect(${nextYear},${nextMonth},${day})">${day}</div>`;
+  }
+
+  document.getElementById('dpGrid').innerHTML = html;
+}
+
+// Close date picker on overlay click
+document.getElementById('dpOverlay').addEventListener('click', function(e) {
+  if (e.target === this) dpClose();
+});
+
+/* ========== Init ========== */
+function saveState() {
+  try {
+    localStorage.setItem('rj_issues', JSON.stringify(state.issues));
+    localStorage.setItem('rj_nextNum', String(state.nextNum));
+    localStorage.setItem('rj_lastJiraUpdate', state.lastJiraUpdate || '');
+  } catch(e) {}
+}
+
+function loadState() {
+  try {
+    const saved = localStorage.getItem('rj_issues');
+    if (saved) {
+      const issues = JSON.parse(saved);
+      if (Array.isArray(issues) && issues.length > 0) {
+        state.issues = issues;
+        state.nextNum = parseInt(localStorage.getItem('rj_nextNum')) || 1001;
+        state.lastJiraUpdate = localStorage.getItem('rj_lastJiraUpdate') || null;
+        state.issues.forEach(function(i) {
+          if (!i.operationLog) i.operationLog = [];
+          if (!i.owner) i.owner = OPERATORS[Math.floor(Math.random()*OPERATORS.length)];
+          if (!i.lastModified) i.lastModified = new Date().toISOString();
+        });
+        return true;
+      }
+    }
+  } catch(e) {}
+  return false;
+}
+
+function init() {
+  state.mappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
+  if (!loadState()) {
+    addIssue('PROJ-2'); addIssue('PROJ-2'); addIssue('PROJ-3');
+  }
+  SUB_TICKETS.forEach(st => { state.jiraData[st] = null; state.jiraTime[st] = null; });
+  renderRedmine();
+  renderMapping();
+  renderJira();
+  log('工具初始化完成', 'success');
+  if (state.issues.length > 0) {
+    log('已加载上次保存的 ' + state.issues.length + ' 条 Issue 数据', 'info');
+  } else {
+    log('请先在「模拟 Redmine」中填写数据', 'info');
+  }
+}
+
+/* ========== Tab Switching ========== */
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.querySelector(`.tab-btn[data-tab="${name}"]`).classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+  if (name === 'jira') renderJira();
+  if (name === 'redmine') renderRedmine();
+}
+
+/* ========== Redmine Tab ========== */
+function addIssue(subTicket) {
+  if (!subTicket) subTicket = 'PROJ-2';
+  var randomOp = OPERATORS[Math.floor(Math.random() * OPERATORS.length)];
+  var now = new Date();
+  const issue = {
+    id: '#' + state.nextNum++,
+    subTicket: subTicket,
+    subject: '',
+    fields: {},
+    owner: randomOp,
+    operationLog: [{operator: randomOp, time: now.toLocaleString('zh-CN'), action: '创建 Issue'}],
+    lastModified: now.toISOString()
+  };
+  REDMINE_FIELDS.forEach(f => issue.fields[f] = '');
+  state.issues.push(issue);
+  renderRedmine();
+  saveState();
+  return issue;
+}
+
+function deleteIssue(idx) {
+  state.issues.splice(idx, 1);
+  renderRedmine();
+  saveState();
+  log('删除 Issue', 'warn');
+}
+
+function updateIssueField(idx, field, value) {
+  var now = new Date();
+  var issue = state.issues[idx];
+  var operator = issue.owner || OPERATORS[Math.floor(Math.random() * OPERATORS.length)];
+  if (field === 'subTicket') {
+    issue.subTicket = value;
+    issue.operationLog.push({operator: operator, time: now.toLocaleString('zh-CN'), action: '修改子票 → ' + value});
+    renderRedmine();
+  } else if (field === 'subject') {
+    var oldSubject = issue.subject || '';
+    issue.subject = value;
+    if (oldSubject !== value) {
+      issue.operationLog.push({operator: operator, time: now.toLocaleString('zh-CN'), action: '修改标题: ' + (oldSubject || '(空)') + ' → ' + (value || '(空)')});
+    }
+  } else if (field === 'owner') {
+    issue.owner = value;
+    issue.operationLog.push({operator: operator, time: now.toLocaleString('zh-CN'), action: '修改负责人 → ' + value});
+  } else {
+    var oldVal = issue.fields[field] || '';
+    issue.fields[field] = value;
+    if (oldVal !== value) {
+      issue.operationLog.push({operator: operator, time: now.toLocaleString('zh-CN'), action: '修改 ' + field + ': ' + (oldVal || '(空)') + ' → ' + (value || '(空)')});
+    }
+  }
+  issue.lastModified = now.toISOString();
+  saveState();
+}
+
+function clearAllFields() {
+  if (!confirm('确定清空所有 Issue 的字段数据？（Issue 保留，仅清空数值）')) return;
+  var now = new Date();
+  state.issues.forEach(function(i) {
+    REDMINE_FIELDS.forEach(function(f) { i.fields[f] = ''; });
+    i.subject = '';
+    i.operationLog.push({operator: i.owner || '系统', time: now.toLocaleString('zh-CN'), action: '清除所有字段数据'});
+    i.lastModified = now.toISOString();
+  });
+  renderRedmine();
+  saveState();
+  log('已清除所有字段数据', 'warn');
+}
+
+function bulkFillColumn(field, vtype) {
+  const promptMsg = vtype === 'date' ? '输入日期 (YYYY/MM/DD)，留空清除：' : '输入数值（所有 Issue 填入相同值，留空清除）：';
+  const val = prompt(promptMsg, '');
+  if (val === null) return;
+  var now = new Date();
+  var trimmed = val.trim();
+  state.issues.forEach(function(i) {
+    var oldVal = i.fields[field] || '';
+    i.fields[field] = trimmed;
+    if (oldVal !== trimmed) {
+      i.operationLog.push({operator: i.owner || '系统', time: now.toLocaleString('zh-CN'), action: '批量填充 ' + field + ': ' + (oldVal || '(空)') + ' → ' + (trimmed || '(空)')});
+    }
+    i.lastModified = now.toISOString();
+  });
+  renderRedmine();
+  saveState();
+  log('已批量填充 ' + field + ' = ' + (trimmed || '(空)'), 'success');
+}
+
+function manualSave() {
+  saveState();
+  toast('数据保存成功', 'success');
+  log('手动保存数据成功（' + state.issues.length + ' 条 Issue）', 'success');
+}
+
+function getCategoryClass(subTicket) {
+  const idx = SUB_TICKETS.indexOf(subTicket);
+  return idx >= 0 ? 'cat-' + idx : 'cat-0';
+}
+
+function renderRedmine() {
+  const head = document.getElementById('rmHead');
+  let hh = '<tr>';
+  hh += '<th class="sticky-col sticky-l-1" style="min-width:60px">Issue</th>';
+  hh += '<th class="sticky-col sticky-l-2" style="min-width:90px">子票</th>';
+  hh += '<th class="sticky-col sticky-l-3" style="min-width:90px">分类</th>';
+  hh += '<th>标题</th>';
+  hh += '<th style="min-width:80px">负责人</th>';
+  state.mappings.forEach(m => {
+    hh += `<th title="${m.redmine_field} → ${m.jira_field_name}">${m.redmine_field}<span class="fill-btn" onclick="bulkFillColumn('${m.redmine_field}','${m.value_type}')" title="批量填充此列">⬇</span></th>`;
+  });
+  hh += '<th style="min-width:100px">操作日志</th>';
+  hh += '<th style="width:44px"></th>';
+  hh += '</tr>';
+  head.innerHTML = hh;
+
+  const body = document.getElementById('rmBody');
+  if (state.issues.length === 0) {
+    body.innerHTML = `<tr><td colspan="${7 + state.mappings.length}" class="empty"><p>点击「添加 Issue」创建数据</p></td></tr>`;
+  } else {
+    let bh = '';
+    state.issues.forEach((issue, idx) => {
+      const cat = CATEGORY_MAP[issue.subTicket] || '';
+      const catClass = getCategoryClass(issue.subTicket);
+      bh += `<tr>`;
+      bh += `<td class="sticky-col sticky-l-1" style="background:var(--bg-surface);color:var(--accent-bright);font-weight:600">${issue.id}</td>`;
+      bh += `<td class="sticky-col sticky-l-2" style="background:var(--bg-surface)"><select class="cell-select" onchange="updateIssueField(${idx},'subTicket',this.value)">`;
+      SUB_TICKETS.forEach(st => {
+        bh += `<option value="${st}" ${issue.subTicket===st?'selected':''}>${st}</option>`;
+      });
+      bh += `</select></td>`;
+      bh += `<td class="sticky-col sticky-l-3" style="background:var(--bg-surface)"><span class="cat-badge ${catClass}">${cat}</span></td>`;
+      bh += `<td><input class="cell-input" style="width:130px;text-align:left" placeholder="标题" value="${issue.subject}" onchange="updateIssueField(${idx},'subject',this.value)"></td>`;
+      bh += `<td><select class="cell-select" onchange="updateIssueField(${idx},'owner',this.value)">`;
+      OPERATORS.forEach(op => { bh += `<option value="${op}" ${issue.owner===op?'selected':''}>${op}</option>`; });
+      bh += `</select></td>`;
+      state.mappings.forEach(m => {
+        const val = issue.fields[m.redmine_field] || '';
+        if (m.value_type === 'date') {
+          bh += `<td><input class="cell-input date-input" placeholder="YYYY/MM/DD" value="${val}" onchange="updateIssueField(${idx},'${m.redmine_field}',this.value)" onclick="dpOpen(this, ${idx}, '${m.redmine_field}')" readonly></td>`;
+        } else {
+          const ph = m.value_type === 'number' ? '0' : '';
+          bh += `<td><input class="cell-input" placeholder="${ph}" value="${val}" onchange="updateIssueField(${idx},'${m.redmine_field}',this.value)"></td>`;
+        }
+      });
+      bh += `<td style="cursor:pointer" onclick="showOperationLog(${idx})" title="点击查看操作日志"><span style="font-size:11px;color:var(--muted)">${issue.operationLog && issue.operationLog.length > 0 ? issue.operationLog[issue.operationLog.length-1].operator + ' ' + (issue.operationLog[issue.operationLog.length-1].time||'').split(' ')[0] : '—'}</span></td>`;
+      bh += `<td><button class="btn btn-danger btn-icon" onclick="deleteIssue(${idx})" title="删除">✕</button></td>`;
+      bh += `</tr>`;
+    });
+    body.innerHTML = bh;
+  }
+
+  document.getElementById('rmIssueCount').textContent = state.issues.length;
+  renderChips();
+}
+
+function renderChips() {
+  const counts = {};
+  SUB_TICKETS.forEach(st => counts[st] = 0);
+  state.issues.forEach(i => { if (counts[i.subTicket] !== undefined) counts[i.subTicket]++; });
+  const html = SUB_TICKETS.map(st => {
+    const c = counts[st];
+    const color = c > 0 ? 'var(--accent-bright)' : 'var(--dim)';
+    return `<span class="chip">${st} <span style="color:var(--dim);font-size:10px">${CATEGORY_MAP[st]}</span>: <strong style="color:${color}">${c}</strong></span>`;
+  }).join('');
+  document.getElementById('rmChips').innerHTML = html;
+}
+
+/* ========== Field Mapping Tab ========== */
+function renderMapping() {
+  const body = document.getElementById('mapBody');
+  body.innerHTML = '';
+  state.mappings.forEach((m, idx) => {
+    const tr = document.createElement('tr');
+    tr.style.cursor = 'pointer';
+    if (idx === state.selMapIdx) tr.style.background = 'var(--accent-dim)';
+    tr.innerHTML = `<td style="text-align:center;color:var(--dim)">${idx+1}</td><td>${m.jira_field}</td><td style="font-family:'Manrope','Noto Sans SC',sans-serif">${m.jira_field_name}</td><td style="font-family:'Manrope','Noto Sans SC',sans-serif">${m.redmine_field}</td><td><span class="badge ${AGG_CLASS[m.aggregation]}">${AGG_LABELS[m.aggregation]}</span></td><td>${m.value_type}</td>`;
+    tr.onclick = () => { state.selMapIdx = idx; renderMapping(); };
+    body.appendChild(tr);
+  });
+}
+
+function openMapModal() {
+  state.editMapIdx = -1;
+  document.getElementById('mapModalTitle').textContent = '新增字段映射';
+  document.getElementById('mJiraField').value = '';
+  document.getElementById('mJiraName').value = '';
+  document.getElementById('mRedmineField').value = '';
+  document.getElementById('mAgg').value = 'sum';
+  document.getElementById('mType').value = 'number';
+  document.getElementById('mapModal').classList.add('active');
+}
+function editMap() {
+  if (state.selMapIdx < 0) { toast('请先选中一行','warn'); return; }
+  const m = state.mappings[state.selMapIdx];
+  state.editMapIdx = state.selMapIdx;
+  document.getElementById('mapModalTitle').textContent = '编辑字段映射';
+  document.getElementById('mJiraField').value = m.jira_field;
+  document.getElementById('mJiraName').value = m.jira_field_name;
+  document.getElementById('mRedmineField').value = m.redmine_field;
+  document.getElementById('mAgg').value = m.aggregation;
+  document.getElementById('mType').value = m.value_type;
+  document.getElementById('mapModal').classList.add('active');
+}
+function delMap() {
+  if (state.selMapIdx < 0) { toast('请先选中一行','warn'); return; }
+  state.mappings.splice(state.selMapIdx, 1);
+  state.selMapIdx = -1;
+  renderMapping(); renderRedmine();
+  toast('已删除','info');
+}
+function resetMap() {
+  if (!confirm('恢复默认映射？')) return;
+  state.mappings = JSON.parse(JSON.stringify(DEFAULT_MAPPINGS));
+  state.selMapIdx = -1;
+  renderMapping(); renderRedmine();
+  toast('已恢复默认','success');
+}
+function closeMapModal() { document.getElementById('mapModal').classList.remove('active'); }
+function saveMapModal() {
+  const r = {
+    jira_field: document.getElementById('mJiraField').value.trim(),
+    jira_field_name: document.getElementById('mJiraName').value.trim(),
+    redmine_field: document.getElementById('mRedmineField').value.trim(),
+    aggregation: document.getElementById('mAgg').value,
+    value_type: document.getElementById('mType').value,
+  };
+  if (!r.jira_field || !r.jira_field_name || !r.redmine_field) { toast('请填写所有字段','warn'); return; }
+  if (state.editMapIdx >= 0) state.mappings[state.editMapIdx] = r;
+  else state.mappings.push(r);
+  renderMapping(); renderRedmine();
+  closeMapModal();
+  toast('已保存','success');
+}
+
+/* ========== Aggregation ========== */
+function toNum(v) { if (v===null||v===undefined||String(v).trim()==='') return null; const n=Number(String(v).trim()); return isNaN(n)?null:n; }
+function toDate(v) { const s=String(v).trim().replace(/\//g,'-'); const d=new Date(s); return isNaN(d.getTime())?null:d.getTime(); }
+function fmtDate(ts) { const d=new Date(ts); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+
+function aggregate(values, rule, vtype, issues, redmineField) {
+  const filtered = values.filter(v => v !== null && v !== undefined && String(v).trim() !== '');
+  if (filtered.length === 0) return vtype === 'string' ? '' : null;
+  switch(rule) {
+    case 'direct': return vtype==='number' ? toNum(filtered[filtered.length-1]) : filtered[filtered.length-1];
+    case 'sum': return vtype==='number' ? filtered.reduce((a,v)=>a+(toNum(v)||0),0) : filtered[filtered.length-1];
+    case 'dedup_sum':
+      if (vtype==='number') { const s=new Set(); let sum=0; filtered.forEach(v=>{const n=toNum(v); if(n!==null&&!s.has(n)){s.add(n);sum+=n;}}); return sum; }
+      return [...new Set(filtered)][0];
+    case 'max':
+      if (vtype==='number') return Math.max(...filtered.map(toNum).filter(n=>n!==null));
+      if (vtype==='date') return fmtDate(Math.max(...filtered.map(toDate).filter(d=>d!==null)));
+      return Math.max(...filtered);
+    case 'min':
+      if (vtype==='number') return Math.min(...filtered.map(toNum).filter(n=>n!==null));
+      if (vtype==='date') return fmtDate(Math.min(...filtered.map(toDate).filter(d=>d!==null)));
+      return Math.min(...filtered);
+    case 'person_times':
+      if (!issues) return vtype==='number' ? filtered.reduce((a,v)=>a+(toNum(v)||0),0) : filtered[filtered.length-1];
+      var reviewCounts = issues.map(function(i) { return i.fields['レビュー回数'] || ''; });
+      var participants = issues.map(function(i) { return i.fields['参加人数'] || ''; });
+      var seenReviews = {};
+      var total = 0;
+      for (var idx = 0; idx < reviewCounts.length; idx++) {
+        var rc = String(reviewCounts[idx]).trim();
+        var p = String(participants[idx]).trim();
+        if (rc && p) {
+          var pn = toNum(p);
+          if (pn !== null && !seenReviews.hasOwnProperty(rc)) {
+            seenReviews[rc] = true;
+            total += pn;
+          }
+        }
+      }
+      return total > 0 ? total : null;
+    default: return filtered[filtered.length-1];
+  }
+}
+
+function processData() {
+  const groups = {};
+  state.issues.forEach(i => {
+    if (!groups[i.subTicket]) groups[i.subTicket] = [];
+    groups[i.subTicket].push(i);
+  });
+  const result = [];
+  SUB_TICKETS.forEach(st => {
+    const items = groups[st] || [];
+    if (items.length === 0) return;
+    const fields = {};
+    state.mappings.forEach(m => {
+      const raw = items.map(i => i.fields[m.redmine_field] || '');
+      fields[m.jira_field_name] = aggregate(raw, m.aggregation, m.value_type, items, m.redmine_field);
+    });
+    result.push({ subTicket: st, category: CATEGORY_MAP[st], issueCount: items.length, fields, sourceIds: items.map(i=>i.id) });
+  });
+  return result;
+}
+
+/* ========== Sync Tab ========== */
+function doFind() {
+  if (state.running) return;
+  if (state.issues.length === 0) { toast('请先在「模拟 Redmine」中添加 Issue','warn'); return; }
+  setRunning(true);
+  log('━'.repeat(40), 'div');
+  log('开始查找...', 'info');
+  setProgress(5, '正在检测 Schema...');
+
+  var schemaIssues = checkSchemaDrift();
+  schemaIssues.forEach(function(s) { log('[Schema] ' + s.msg, 'warn'); });
+
+  setProgress(15, '正在校验数据质量...');
+  var qualityIssues = validateDataQuality();
+  qualityIssues.forEach(function(q) { log('[质量] ' + q.msg, 'warn'); });
+  state.qualityReport = { schema: schemaIssues, quality: qualityIssues };
+
+  setProgress(30, '正在读取 Redmine 数据...');
+  setTimeout(() => {
+    setProgress(50, '正在按子票分组...');
+    setTimeout(() => {
+      state.processed = processData();
+      state.selectedForUpdate.clear();
+      var changedSubs = getChangedSubTickets();
+      state.changedSubs = changedSubs;
+      state.processed.forEach(p => {
+        if (state.lastJiraUpdate === null || changedSubs.has(p.subTicket)) {
+          state.selectedForUpdate.add(p.subTicket);
+        }
+      });
+      setProgress(70, '正在计算聚合...');
+      setTimeout(() => {
+        setProgress(100, '查找完成');
+        renderPreview();
+        renderQualityReport();
+        const total = state.processed.length;
+        const issueTotal = state.processed.reduce((a,p)=>a+p.issueCount,0);
+        var changeInfo = state.lastJiraUpdate ? ' (变动 ' + changedSubs.size + '/' + total + ')' : '';
+        document.getElementById('syncSummary').textContent = total + ' 个子票 / ' + issueTotal + ' 条 Issue' + changeInfo;
+        log('查找完成: ' + issueTotal + ' 条 Issue → ' + total + ' 个子票' + changeInfo, 'success');
+        if (schemaIssues.length > 0) log('Schema 检测: 发现 ' + schemaIssues.length + ' 个问题', 'warn');
+        if (qualityIssues.length > 0) log('数据质量: 发现 ' + qualityIssues.length + ' 个问题', 'warn');
+        setRunning(false);
+        toast('查找完成! ' + total + ' 个子票' + changeInfo, 'success');
+      }, 300);
+    }, 300);
+  }, 300);
+}
+
+function renderPreview() {
+  const wrap = document.getElementById('previewWrap');
+  if (state.processed.length === 0) {
+    wrap.innerHTML = '<div class="empty"><p>无数据，请先在 Redmine 中填写</p></div>';
+    return;
+  }
+  const fieldNames = state.processed[0] ? Object.keys(state.processed[0].fields) : [];
+  let html = '<table class="tbl"><thead><tr>';
+  html += '<th style="width:110px">本次是否更新<br><select class="update-select" id="headerUpdateSelect" onchange="setAllUpdate(this.value)"><option value="">--</option><option value="1">全是</option><option value="0">全否</option></select></th>';
+  html += '<th>子票</th><th>分类</th><th>Issue数</th>';
+  fieldNames.forEach(f => html += `<th>${f}</th>`);
+  html += '</tr></thead><tbody>';
+  state.processed.forEach(p => {
+    const selected = state.selectedForUpdate.has(p.subTicket);
+    const catClass = getCategoryClass(p.subTicket);
+    html += `<tr>`;
+    html += `<td style="text-align:center"><select class="update-select" onchange="toggleSelect('${p.subTicket}', this.value)"><option value="1" ${selected?'selected':''}>是</option><option value="0" ${!selected?'selected':''}>否</option></select></td>`;
+    var changed = !state.lastJiraUpdate || (state.changedSubs && state.changedSubs.has(p.subTicket));
+    html += `<td style="color:var(--accent-bright);font-weight:600">${p.subTicket}${changed ? ' <span style="font-size:10px;color:var(--coral)" title="有变动">●</span>' : ''}</td>`;
+    html += `<td><span class="cat-badge ${catClass}">${p.category}</span></td>`;
+    html += `<td style="text-align:center;color:var(--blue)">${p.issueCount}</td>`;
+    fieldNames.forEach(f => {
+      const v = p.fields[f];
+      const d = (v === null || v === undefined || v === '') ? '<span style="color:var(--dim)">—</span>' : v;
+      html += `<td>${d}</td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+}
+
+function setAllUpdate(val) {
+  if (val === '1') state.processed.forEach(p => state.selectedForUpdate.add(p.subTicket));
+  else if (val === '0') state.processed.forEach(p => state.selectedForUpdate.delete(p.subTicket));
+  // Update body selects directly without re-rendering header
+  const bodySelects = document.querySelectorAll('#previewWrap tbody .update-select');
+  bodySelects.forEach(sel => {
+    sel.value = val;
+  });
+  // Reset header select to default so user can select again
+  const headerSel = document.getElementById('headerUpdateSelect');
+  if (headerSel) headerSel.value = '';
+}
+function toggleSelect(st, val) {
+  if (val === '1') state.selectedForUpdate.add(st);
+  else state.selectedForUpdate.delete(st);
+  // No re-render - the select element already shows the correct value
+}
+
+function doUpdate() {
+  if (state.running) return;
+  if (state.processed.length === 0) { toast('请先点击「查找」','warn'); return; }
+  const toUpdate = state.processed.filter(p => state.selectedForUpdate.has(p.subTicket));
+  if (toUpdate.length === 0) { toast('没有选中的子票','warn'); return; }
+
+  setRunning(true);
+  log('━'.repeat(40), 'div');
+  log(`开始更新: ${toUpdate.length} 个子票 → JIRA`, 'info');
+
+  setProgress(10, '正在备份 JIRA 数据...');
+  const backup = { id: state.backups.length + 1, time: new Date().toLocaleString('zh-CN'), data: {} };
+  toUpdate.forEach(p => { backup.data[p.subTicket] = state.jiraData[p.subTicket] ? JSON.parse(JSON.stringify(state.jiraData[p.subTicket])) : null; });
+  state.backups.unshift(backup);
+  log(`备份完成 (${toUpdate.length} 个子票)`, 'success');
+
+  setProgress(40, '正在写入 JIRA...');
+  let done = 0;
+  const total = toUpdate.length;
+  const interval = setInterval(() => {
+    if (done >= total) {
+      clearInterval(interval);
+      setProgress(100, '更新完成');
+      log(`更新完成: 成功 ${total} 个`, 'success');
+      renderJira();
+      state.lastJiraUpdate = new Date().toISOString();
+      saveState();
+      setRunning(false);
+      toast(`更新完成! ${total} 个子票已写入 JIRA`, 'success');
+      setTimeout(function(){ verifySync(toUpdate); }, 500);
+      if (state.autoFindEnabled) {
+        setTimeout(function(){ doFind(); }, 1500);
+      }
+      return;
+    }
+    const p = toUpdate[done];
+    retryUpdate(p.subTicket, p.fields);
+    done++;
+    setProgress(40 + Math.floor(done/total*55), `更新: ${done}/${total} ${p.subTicket}`);
+  }, 200);
+}
+
+function doRestore() {
+  if (state.running) return;
+  if (state.backups.length === 0) { toast('没有备份文件','warn'); return; }
+  state.selBkIdx = -1;
+  const list = document.getElementById('bkList');
+  list.innerHTML = '';
+  document.getElementById('bkSubList').innerHTML = '';
+  state.backups.forEach((bk, idx) => {
+    const item = document.createElement('div');
+    item.style.cssText = 'padding:12px 16px;background:var(--bg);border:1px solid var(--border);border-radius:6px;margin-bottom:8px;cursor:pointer;display:flex;gap:12px;align-items:center;transition:all var(--transition)';
+    item.onmouseover = () => { if(idx!==state.selBkIdx){item.style.borderColor='var(--accent)';item.style.background='var(--bg-hover)';} };
+    item.onmouseout = () => { if(idx!==state.selBkIdx){item.style.borderColor='var(--border)';item.style.background='var(--bg)';} };
+    item.onclick = () => { selectBackup(idx); };
+    const count = Object.keys(bk.data).length;
+    item.innerHTML = `<div style="font-size:20px">💾</div><div><div style="font-size:14px;font-weight:600">${bk.time}</div><div style="font-size:12px;color:var(--dim);font-family:'JetBrains Mono',monospace">备份 #${bk.id} | ${count} 个子票</div></div>`;
+    list.appendChild(item);
+  });
+  document.getElementById('bkModal').classList.add('active');
+}
+
+function selectBackup(idx) {
+  state.selBkIdx = idx;
+  // Update highlight
+  const list = document.getElementById('bkList');
+  list.querySelectorAll('div').forEach((d, i) => {
+    d.style.borderColor = i === idx ? 'var(--accent)' : 'var(--border)';
+    d.style.background = i === idx ? 'var(--accent-dim)' : 'var(--bg)';
+  });
+  // Show sub-ticket checkboxes
+  const bk = state.backups[idx];
+  const subList = document.getElementById('bkSubList');
+  const subTickets = Object.keys(bk.data);
+  let html = '<div style="font-size:13px;color:var(--muted);margin-bottom:10px">勾选需要恢复的子票：</div>';
+  html += '<div style="margin-bottom:10px"><button class="btn btn-secondary btn-sm" onclick="bkToggleAll(true)">全选</button> <button class="btn btn-ghost btn-sm" onclick="bkToggleAll(false)">全不选</button></div>';
+  subTickets.forEach(st => {
+    const cat = CATEGORY_MAP[st] || '';
+    const catClass = getCategoryClass(st);
+    html += `<div style="display:flex;align-items:center;gap:10px;padding:6px 12px;margin-bottom:4px;background:var(--bg);border:1px solid var(--border);border-radius:4px">
+      <input type="checkbox" class="checkbox bk-sub-check" data-st="${st}" checked>
+      <span style="font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--accent-bright);font-weight:600">${st}</span>
+      <span class="cat-badge ${catClass}">${cat}</span>
+    </div>`;
+  });
+  subList.innerHTML = html;
+}
+
+function bkToggleAll(checked) {
+  document.querySelectorAll('.bk-sub-check').forEach(cb => { cb.checked = checked; });
+}
+
+function closeBkModal() { document.getElementById('bkModal').classList.remove('active'); }
+function confirmRestore() {
+  if (state.selBkIdx < 0) { toast('请选择备份','warn'); return; }
+  const checks = document.querySelectorAll('.bk-sub-check:checked');
+  if (checks.length === 0) { toast('请勾选至少一个子票','warn'); return; }
+  const bk = state.backups[state.selBkIdx];
+  const restoreSubs = [];
+  checks.forEach(cb => restoreSubs.push(cb.getAttribute('data-st')));
+  closeBkModal();
+  setRunning(true);
+  log('━'.repeat(40), 'div');
+  log(`开始恢复: 备份 #${bk.id} → ${restoreSubs.length} 个子票`, 'info');
+  setProgress(30, '正在恢复...');
+  setTimeout(() => {
+    restoreSubs.forEach(st => {
+      const data = bk.data[st];
+      state.jiraData[st] = data ? JSON.parse(JSON.stringify(data)) : null;
+      state.jiraTime[st] = new Date().toLocaleString('zh-CN');
+    });
+    setProgress(100, '恢复完成');
+    log(`恢复完成: ${restoreSubs.join(', ')}`, 'success');
+    renderJira();
+    setRunning(false);
+    toast(`恢复完成（${restoreSubs.length} 个子票）`, 'success');
+  }, 600);
+}
+
+/* ========== Verification ========== */
+function verifySync(updatedItems) {
+  log('━'.repeat(40), 'div');
+  log('开始自动校对...', 'info');
+  setProgress(10, '正在校对数据...');
+
+  var results = {
+    passed: 0,
+    failed: 0,
+    warnings: 0,
+    details: []
+  };
+
+  // 1. Count verification
+  setProgress(25, '校对记录数...');
+  var jiraUpdatedCount = 0;
+  updatedItems.forEach(function(item) {
+    if (state.jiraData[item.subTicket] !== null) jiraUpdatedCount++;
+  });
+
+  if (jiraUpdatedCount === updatedItems.length) {
+    results.passed++;
+    results.details.push({type:'pass', check:'记录数验证', msg:'JIRA更新数 ' + jiraUpdatedCount + ' = 预期数 ' + updatedItems.length});
+  } else {
+    results.failed++;
+    results.details.push({type:'fail', check:'记录数验证', msg:'JIRA更新数 ' + jiraUpdatedCount + ' ≠ 预期数 ' + updatedItems.length});
+  }
+
+  // 2. Field-level comparison
+  setProgress(50, '校对字段值...');
+  var fieldChecks = 0, fieldPasses = 0, fieldFails = 0;
+  updatedItems.forEach(function(item) {
+    var jiraData = state.jiraData[item.subTicket];
+    if (!jiraData) {
+      results.failed++;
+      results.details.push({type:'fail', check:'子票数据存在性', msg:item.subTicket + ' 在JIRA中无数据'});
+      return;
+    }
+    Object.keys(item.fields).forEach(function(fieldName) {
+      fieldChecks++;
+      var processedVal = item.fields[fieldName];
+      var jiraVal = jiraData[fieldName];
+      if (String(processedVal) === String(jiraVal)) {
+        fieldPasses++;
+      } else {
+        fieldFails++;
+        results.details.push({type:'fail', check:'字段值比对', msg:item.subTicket + ' / ' + fieldName + ': 预期="' + processedVal + '" 实阫="' + jiraVal + '"'});
+      }
+    });
+  });
+
+  if (fieldFails === 0) {
+    results.passed++;
+    results.details.push({type:'pass', check:'字段值完整性', msg:fieldPasses + '/' + fieldChecks + ' 个字段值一致'});
+  } else {
+    results.failed++;
+    results.details.push({type:'fail', check:'字段值完整性', msg:fieldPasses + '/' + fieldChecks + ' 个一致, ' + fieldFails + ' 个不一致'});
+  }
+
+  // 3. Null/empty audit
+  setProgress(70, '审计空值...');
+  var nullWarnings = 0;
+  updatedItems.forEach(function(item) {
+    Object.keys(item.fields).forEach(function(fieldName) {
+      var val = item.fields[fieldName];
+      if (val === null || val === undefined || val === '') {
+        nullWarnings++;
+      }
+    });
+  });
+
+  if (nullWarnings > 0) {
+    results.warnings++;
+    results.details.push({type:'warn', check:'空值审计', msg:'共有 ' + nullWarnings + ' 个字段值为空（可能正常，请确认）'});
+  } else {
+    results.passed++;
+    results.details.push({type:'pass', check:'空值审计', msg:'所有字段均有值'});
+  }
+
+  // 4. Aggregation re-verification
+  setProgress(85, '重新计算聚合...');
+  var reProcess = processData();
+  var aggChecked = 0, aggMatched = 0;
+  updatedItems.forEach(function(item) {
+    var reItem = reProcess.find(function(p) { return p.subTicket === item.subTicket; });
+    if (!reItem) return;
+    Object.keys(item.fields).forEach(function(fieldName) {
+      aggChecked++;
+      if (String(item.fields[fieldName]) === String(reItem.fields[fieldName])) {
+        aggMatched++;
+      } else {
+        results.details.push({type:'fail', check:'聚合复算', msg:item.subTicket + ' / ' + fieldName + ': 首次="' + item.fields[fieldName] + '" 复算="' + reItem.fields[fieldName] + '"'});
+      }
+    });
+  });
+
+  if (aggChecked === aggMatched) {
+    results.passed++;
+    results.details.push({type:'pass', check:'聚合复算', msg:aggMatched + '/' + aggChecked + ' 个聚合结果一致'});
+  } else {
+    results.failed++;
+    results.details.push({type:'fail', check:'聚合复算', msg:aggMatched + '/' + aggChecked + ' 个一致, ' + (aggChecked - aggMatched) + ' 个不一致'});
+  }
+
+  setProgress(100, '校对完成');
+
+  var status = results.failed > 0 ? 'error' : (results.warnings > 0 ? 'warn' : 'success');
+  var statusText = results.failed > 0 ? '校对未通过' : (results.warnings > 0 ? '校对通过（有警告）' : '校对全部通过');
+
+  log(statusText + ': 通过 ' + results.passed + ' / 失败 ' + results.failed + ' / 警告 ' + results.warnings, status);
+
+  state.lastVerifyResults = results;
+
+  // Module 03: Error severity classification
+  var fatalCount = results.details.filter(function(d) { return d.type === 'fail' && d.check === '子票数据存在性'; }).length;
+  if (fatalCount > 0) {
+    sendAlert('fatal', '校对发现致命错误', '存在 ' + fatalCount + ' 个子票数据缺失');
+  } else if (results.failed > 0) {
+    sendAlert('severe', '校对未通过', '失败 ' + results.failed + ' 项');
+  }
+
+  renderVerification(results, status, statusText);
+  toast(statusText, status);
+
+  var btnV = document.getElementById('btnVerify');
+  if (btnV) btnV.disabled = false;
+}
+
+function manualVerify() {
+  if (state.processed.length === 0) { toast('请先点击「查找」','warn'); return; }
+  var toUpdate = state.processed.filter(function(p) { return state.selectedForUpdate.has(p.subTicket); });
+  if (toUpdate.length === 0) { toast('没有选中的子票','warn'); return; }
+  verifySync(toUpdate);
+}
+
+function renderVerification(results, status, statusText) {
+  var card = document.getElementById('verifyCard');
+  var body = document.getElementById('verifyBody');
+  card.style.display = 'block';
+
+  var statusColor = status === 'error' ? 'var(--coral)' : (status === 'warn' ? 'var(--accent)' : 'var(--teal)');
+  var statusBg = status === 'error' ? 'var(--coral-dim)' : (status === 'warn' ? 'var(--accent-dim)' : 'var(--teal-dim)');
+  var icon = status === 'error' ? '✕' : (status === 'warn' ? '⚠' : '✓');
+
+  var html = '<div style="background:' + statusBg + ';border:1px solid ' + statusColor + ';border-radius:8px;padding:16px;display:flex;align-items:center;gap:12px;margin-bottom:16px">';
+  html += '<div style="font-size:28px;color:' + statusColor + '">' + icon + '</div>';
+  html += '<div><div style="font-size:16px;font-weight:700;color:' + statusColor + '">' + statusText + '</div>';
+  html += '<div style="font-size:13px;color:var(--muted);margin-top:2px">通过 ' + results.passed + ' · 失败 ' + results.failed + ' · 警告 ' + results.warnings + '</div></div>';
+  html += '</div>';
+
+  html += '<div class="tbl-wrap" style="max-height:300px"><table class="tbl"><thead><tr><th style="width:50px">状态</th><th style="width:120px">校验项</th><th>详情</th></tr></thead><tbody>';
+  results.details.forEach(function(d) {
+    var dIcon = d.type === 'pass' ? '✓' : (d.type === 'fail' ? '✕' : '⚠');
+    var dColor = d.type === 'pass' ? 'var(--teal)' : (d.type === 'fail' ? 'var(--coral)' : 'var(--accent)');
+    html += '<tr><td style="text-align:center;color:' + dColor + ';font-weight:600">' + dIcon + '</td><td>' + d.check + '</td><td style="font-family:JetBrains Mono,monospace;font-size:12px">' + d.msg + '</td></tr>';
+  });
+  html += '</tbody></table></div>';
+
+  body.innerHTML = html;
+}
+
+function closeVerify() {
+  document.getElementById('verifyCard').style.display = 'none';
+}
+
+
+/* ========== Module 01-08 ========== */
+
+// Module 01: Schema drift detection
+function checkSchemaDrift() {
+  var issues = [];
+  var allFields = new Set();
+  state.issues.forEach(function(i) { Object.keys(i.fields).forEach(function(f) { allFields.add(f); }); });
+  state.mappings.forEach(function(m) {
+    if (!allFields.has(m.redmine_field)) {
+      issues.push({severity:'fatal', field:m.redmine_field, msg:'映射字段 "' + m.redmine_field + '" 在Redmine数据中不存在'});
+    }
+  });
+  return issues;
+}
+
+// Module 02: Data quality validation
+function validateDataQuality() {
+  var issues = [];
+  state.issues.forEach(function(issue) {
+    Object.keys(issue.fields).forEach(function(field) {
+      var val = issue.fields[field];
+      if (val === '' || val === null || val === undefined) return;
+      var rule = FIELD_RULES[field];
+      if (!rule) return;
+      if (rule.type === 'number' || rule.type === 'integer') {
+        var n = Number(val);
+        if (isNaN(n)) {
+          issues.push({severity:'severe', issue:issue.id, field:field, msg:issue.id + ' / ' + field + ': "' + val + '" 不是有效数字'});
+        } else if (rule.min !== undefined && n < rule.min) {
+          issues.push({severity:'severe', issue:issue.id, field:field, msg:issue.id + ' / ' + field + ': ' + val + ' 小于最小值 ' + rule.min});
+        }
+        if (rule.type === 'integer' && n !== Math.floor(n)) {
+          issues.push({severity:'general', issue:issue.id, field:field, msg:issue.id + ' / ' + field + ': ' + val + ' 不是整数'});
+        }
+      } else if (rule.type === 'date') {
+        var d = new Date(String(val).replace(/\//g, '-'));
+        if (isNaN(d.getTime())) {
+          issues.push({severity:'severe', issue:issue.id, field:field, msg:issue.id + ' / ' + field + ': "' + val + '" 不是有效日期'});
+        }
+      }
+    });
+    var startDate = issue.fields['開始日'];
+    var endDate = issue.fields['終了日'];
+    if (startDate && endDate) {
+      var sd = new Date(String(startDate).replace(/\//g, '-'));
+      var ed = new Date(String(endDate).replace(/\//g, '-'));
+      if (!isNaN(sd.getTime()) && !isNaN(ed.getTime()) && sd > ed) {
+        issues.push({severity:'severe', issue:issue.id, field:'開始日/終了日', msg:issue.id + ': 開始日(' + startDate + ') 晚于 終了日(' + endDate + ')'});
+      }
+    }
+  });
+  return issues;
+}
+
+// Module 04: Get changed sub-tickets
+function getChangedSubTickets() {
+  var changed = new Set();
+  if (!state.lastJiraUpdate) {
+    state.issues.forEach(function(i) { changed.add(i.subTicket); });
+    return changed;
+  }
+  var lastUpdate = new Date(state.lastJiraUpdate);
+  state.issues.forEach(function(i) {
+    if (i.lastModified && new Date(i.lastModified) > lastUpdate) {
+      changed.add(i.subTicket);
+    }
+  });
+  return changed;
+}
+
+// Auto-find toggle
+function toggleAutoFind(enabled) {
+  state.autoFindEnabled = enabled;
+  log('自动查找已' + (enabled ? '开启' : '关闭'), 'info');
+}
+
+// Show operation log popup
+function showOperationLog(idx) {
+  var issue = state.issues[idx];
+  if (!issue) return;
+  var modal = document.getElementById('opLogModal');
+  var body = document.getElementById('opLogBody');
+  var html = '<div style="margin-bottom:12px"><strong style="font-size:16px">' + issue.id + '</strong>';
+  html += ' <span class="cat-badge ' + getCategoryClass(issue.subTicket) + '">' + (CATEGORY_MAP[issue.subTicket]||'') + '</span>';
+  html += ' <span style="color:var(--muted);font-size:13px">负责人: ' + (issue.owner||'—') + '</span></div>';
+  if (!issue.operationLog || issue.operationLog.length === 0) {
+    html += '<p style="color:var(--dim)">暂无操作记录</p>';
+  } else {
+    html += '<div class="tbl-wrap" style="max-height:300px"><table class="tbl"><thead><tr><th style="width:80px">操作人</th><th style="width:160px">时间</th><th>操作内容</th></tr></thead><tbody>';
+    issue.operationLog.slice().reverse().forEach(function(entry) {
+      html += '<tr><td style="color:var(--accent-bright)">' + entry.operator + '</td><td style="font-size:12px">' + entry.time + '</td><td style="font-size:12px">' + entry.action + '</td></tr>';
+    });
+    html += '</tbody></table></div>';
+  }
+  body.innerHTML = html;
+  modal.classList.add('active');
+}
+
+// Render quality report
+function renderQualityReport() {
+  var card = document.getElementById('qualityCard');
+  var body = document.getElementById('qualityBody');
+  if (!card || !state.qualityReport) { if (card) card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  var schema = state.qualityReport.schema || [];
+  var quality = state.qualityReport.quality || [];
+  var totalIssues = schema.length + quality.length;
+  var html = '';
+  if (totalIssues === 0) {
+    html = '<div style="text-align:center;padding:20px;color:var(--teal)"><span style="font-size:24px">✓</span><p style="margin-top:8px">数据质量检查全部通过</p></div>';
+  } else {
+    html = '<div style="background:var(--coral-dim);border:1px solid var(--coral);border-radius:8px;padding:12px;margin-bottom:12px;color:var(--coral);font-size:13px">发现 ' + totalIssues + ' 个数据质量问题</div>';
+    html += '<div class="tbl-wrap" style="max-height:200px"><table class="tbl"><thead><tr><th style="width:60px">级别</th><th>详情</th></tr></thead><tbody>';
+    schema.forEach(function(s) {
+      html += '<tr><td><span class="badge" style="background:var(--coral-dim);color:var(--coral)">' + s.severity + '</span></td><td style="font-size:12px">' + s.msg + '</td></tr>';
+    });
+    quality.forEach(function(q) {
+      var sevColor = q.severity === 'severe' ? 'var(--coral)' : (q.severity === 'general' ? 'var(--accent)' : 'var(--muted)');
+      var sevBg = q.severity === 'severe' ? 'var(--coral-dim)' : (q.severity === 'general' ? 'var(--accent-dim)' : 'rgba(159,176,201,.15)');
+      html += '<tr><td><span class="badge" style="background:' + sevBg + ';color:' + sevColor + '">' + q.severity + '</span></td><td style="font-size:12px">' + q.msg + '</td></tr>';
+    });
+    html += '</tbody></table></div>';
+  }
+  body.innerHTML = html;
+}
+
+// Module 05: Retry mechanism
+function retryUpdate(subTicket, fields, maxRetries) {
+  maxRetries = maxRetries || 3;
+  var attempt = 0;
+  function tryOnce() {
+    attempt++;
+    try {
+      state.jiraData[subTicket] = JSON.parse(JSON.stringify(fields));
+      state.jiraTime[subTicket] = new Date().toLocaleString('zh-CN');
+      log(subTicket + ' 写入成功 (尝试 ' + attempt + ')', 'success');
+      return true;
+    } catch(e) {
+      log(subTicket + ' 写入失败 (尝试 ' + attempt + '/' + maxRetries + '): ' + e.message, 'error');
+      if (attempt < maxRetries) {
+        var delay = Math.pow(2, attempt) * 1000;
+        log(subTicket + ' 将在 ' + (delay/1000) + 's 后重试...', 'warn');
+        setTimeout(tryOnce, delay);
+      } else {
+        log(subTicket + ' 重试 ' + maxRetries + ' 次后仍失败，跳过', 'error');
+        sendAlert('fatal', subTicket + ' 更新失败', '重试 ' + maxRetries + ' 次后仍失败');
+      }
+      return false;
+    }
+  }
+  return tryOnce();
+}
+
+// Module 06: Data lineage visualization
+function showLineage(subTicket, fieldName) {
+  var processed = state.processed.find(function(p) { return p.subTicket === subTicket; });
+  if (!processed) { toast('请先执行查找', 'warn'); return; }
+  var mapping = state.mappings.find(function(m) { return m.jira_field_name === fieldName; });
+  if (!mapping) return;
+  var jiraVal = state.jiraData[subTicket] ? state.jiraData[subTicket][fieldName] : '—';
+  var sourceIssues = state.issues.filter(function(i) { return i.subTicket === subTicket; });
+  var modal = document.getElementById('lineageModal');
+  var body = document.getElementById('lineageBody');
+  var html = '<div style="margin-bottom:16px">';
+  html += '<div style="font-size:13px;color:var(--muted);margin-bottom:4px">JIRA字段</div>';
+  html += '<div style="font-size:18px;font-weight:700;color:var(--accent-bright)">' + fieldName + ' = ' + jiraVal + '</div>';
+  html += '</div>';
+  html += '<div style="margin-bottom:16px">';
+  html += '<div style="font-size:13px;color:var(--muted);margin-bottom:4px">聚合规则</div>';
+  html += '<div><span class="badge ' + (AGG_CLASS[mapping.aggregation]||'') + '">' + (AGG_LABELS[mapping.aggregation]||mapping.aggregation) + '</span> <span style="color:var(--muted);font-size:13px">' + mapping.redmine_field + ' → ' + fieldName + '</span></div>';
+  html += '</div>';
+  html += '<div>';
+  html += '<div style="font-size:13px;color:var(--muted);margin-bottom:8px">数据来源 (' + sourceIssues.length + ' 条Issue)</div>';
+  html += '<div class="tbl-wrap" style="max-height:250px"><table class="tbl"><thead><tr><th>Issue</th><th>负责人</th><th>' + mapping.redmine_field + '</th></tr></thead><tbody>';
+  sourceIssues.forEach(function(i) {
+    var val = i.fields[mapping.redmine_field] || '';
+    html += '<tr><td style="color:var(--accent-bright)">' + i.id + '</td><td>' + (i.owner||'—') + '</td><td>' + (val || '<span style="color:var(--dim)">—</span>') + '</td></tr>';
+  });
+  html += '</tbody></table></div>';
+  html += '</div>';
+  body.innerHTML = html;
+  modal.classList.add('active');
+}
+
+// Module 07: Export verification report
+function exportVerifyReport() {
+  if (!state.lastVerifyResults) { toast('请先执行校对', 'warn'); return; }
+  var r = state.lastVerifyResults;
+  var now = new Date();
+  var html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>校对报告 ' + now.toLocaleString('zh-CN') + '</title>';
+  html += '<style>body{font-family:monospace;padding:40px;max-width:900px;margin:0 auto;background:#1a1a2e;color:#eee}h1{color:#f5a623}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{padding:8px 12px;border:1px solid #333;text-align:left}th{background:#16213e}.pass{color:#2dd4bf}.fail{color:#ff6b6b}.warn{color:#f5a623}</style>';
+  html += '</head><body>';
+  html += '<h1>校对报告</h1>';
+  html += '<p>生成时间: ' + now.toLocaleString('zh-CN') + '</p>';
+  html += '<p>状态: <strong class="' + (r.failed>0?'fail':(r.warnings>0?'warn':'pass')) + '">' + (r.failed>0?'未通过':(r.warnings>0?'通过(有警告)':'全部通过')) + '</strong></p>';
+  html += '<p>通过 ' + r.passed + ' / 失败 ' + r.failed + ' / 警告 ' + r.warnings + '</p>';
+  html += '<table><thead><tr><th>状态</th><th>校验项</th><th>详情</th></tr></thead><tbody>';
+  r.details.forEach(function(d) {
+    html += '<tr><td class="' + d.type + '">' + (d.type==='pass'?'✓':(d.type==='fail'?'✕':'⚠')) + '</td><td>' + d.check + '</td><td>' + d.msg + '</td></tr>';
+  });
+  html += '</tbody></table></body></html>';
+  var blob = new Blob([html], {type:'text/html'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '校对报告_' + now.toISOString().slice(0,19).replace(/[:T]/g,'-') + '.html';
+  a.click();
+  log('校对报告已导出', 'success');
+  toast('校对报告已导出', 'success');
+}
+
+// Module 08: Multi-channel alert notification
+function sendAlert(severity, title, message) {
+  var channels = ['界面通知', '操作日志', 'Webhook(模拟)', '邮件(模拟)'];
+  log('[告警] [' + severity + '] ' + title + ': ' + message, 'error');
+  channels.forEach(function(ch) {
+    log('[告警→' + ch + '] 已发送: ' + title, 'info');
+  });
+}
+
+/* ========== JIRA Tab ========== */
+function clearJiraData() {
+  if (!confirm('确定清除 JIRA 中所有子票的数据？\n（此操作不影响 Redmine 的数据）')) return;
+  SUB_TICKETS.forEach(st => {
+    state.jiraData[st] = null;
+    state.jiraTime[st] = null;
+  });
+  renderJira();
+  log('已清除模拟 JIRA 的所有数据', 'warn');
+  toast('JIRA 数据已清除', 'success');
+}
+
+function renderJira() {
+  const head = document.getElementById('jiraHead');
+  const fieldNames = state.mappings.map(m => m.jira_field_name);
+  let hh = '<tr>';
+  hh += '<th class="sticky-col" style="left:0;min-width:80px">子票</th>';
+  hh += '<th class="sticky-col" style="left:80px;min-width:100px">分类</th>';
+  hh += '<th style="width:80px">状态</th>';
+  fieldNames.forEach(f => hh += `<th>${f}</th>`);
+  hh += '<th style="width:160px">更新时间</th></tr>';
+  head.innerHTML = hh;
+
+  const body = document.getElementById('jiraBody');
+  let bh = '';
+  let updatedCount = 0;
+  SUB_TICKETS.forEach(st => {
+    const data = state.jiraData[st];
+    const updated = data !== null;
+    if (updated) updatedCount++;
+    const time = state.jiraTime[st];
+    const cat = CATEGORY_MAP[st] || '';
+    const catClass = getCategoryClass(st);
+    bh += `<tr id="jira-row-${st}">`;
+    bh += `<td class="sticky-col" style="left:0;background:var(--bg-surface);color:var(--accent-bright);font-weight:600">${st}</td>`;
+    bh += `<td class="sticky-col" style="left:80px;background:var(--bg-surface)"><span class="cat-badge ${catClass}">${cat}</span></td>`;
+    bh += `<td>${updated ? '<span class="badge b-updated">已更新</span>' : '<span class="badge b-empty">未更新</span>'}</td>`;
+    fieldNames.forEach(f => {
+      let v = '<span style="color:var(--dim)">—</span>';
+      if (data && data[f] !== null && data[f] !== undefined && data[f] !== '') v = data[f];
+      bh += `<td style="cursor:pointer" onclick="showLineage('${st}','${f}')" title="点击查看数据血缘">${v}</td>`;
+    });
+    bh += `<td style="color:var(--dim);font-size:12px">${time || '—'}</td>`;
+    bh += '</tr>';
+  });
+  body.innerHTML = bh;
+  document.getElementById('jiraUpdatedCount').textContent = '已更新 ' + updatedCount + ' / 10 个子票';
+}
+
+/* ========== Utilities ========== */
+function setRunning(r) {
+  state.running = r;
+  ['btnFind','btnUpdate','btnRestore','btnVerify'].forEach(id => document.getElementById(id).disabled = r);
+}
+function setProgress(val, text) {
+  document.getElementById('progFill').style.width = val + '%';
+  document.getElementById('progPct').textContent = Math.round(val) + '%';
+  document.getElementById('progLbl').textContent = text;
+  document.getElementById('statusText').textContent = text;
+}
+function log(msg, level) {
+  level = level || 'info';
+  const box = document.getElementById('logBox');
+  const now = new Date();
+  const t = String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+':'+String(now.getSeconds()).padStart(2,'0');
+  const e = document.createElement('div');
+  e.className = 'log-e ' + level;
+  if (level === 'div') e.innerHTML = `<span class="log-x">${msg}</span>`;
+  else e.innerHTML = `<span class="log-t">[${t}]</span><span class="log-x">${msg}</span>`;
+  box.appendChild(e);
+  box.scrollTop = box.scrollHeight;
+}
+function clearLog() { document.getElementById('logBox').innerHTML = ''; log('日志已清空'); }
+function toast(msg, type) {
+  type = type || 'info';
+  const c = document.getElementById('toastC');
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  const icons = {success:'✓',error:'✕',warn:'⚠',info:'ℹ'};
+  t.innerHTML = `<span style="font-size:15px">${icons[type]}</span><span>${msg}</span>`;
+  c.appendChild(t);
+  setTimeout(() => { t.style.animation='slideIn .3s reverse'; setTimeout(()=>t.remove(),300); }, 3000);
+}
+
+// Close modal on overlay click
+document.querySelectorAll('.modal-bg').forEach(o => o.addEventListener('click', e => { if(e.target===o) o.classList.remove('active'); }));
+
+// Start
+init();
+</script>
+</body>
+</html>
